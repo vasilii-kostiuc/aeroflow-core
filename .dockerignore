@@ -1,9 +1,15 @@
 .git
 .gitignore
 .editorconfig
-var/cache
-var/log
+var
 vendor
 docker-compose*.yml
 Dockerfile
 *.md
+tests
+.phpunit*
+.php-cs-fixer*
+# Local secrets must never end up in an image (the prod image is public on GHCR).
+config/jwt/*.pem
+.env.local
+.env.*.local

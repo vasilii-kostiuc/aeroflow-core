@@ -2,7 +2,10 @@
 # The same image runs core's Messenger worker and outbox relay — the deploy
 # compose file overrides the command. The dev image (_docker/Dockerfile) stays
 # as it is: there the code is a bind mount.
-FROM php:8.5-fpm
+#
+# Patch version pinned: 8.5.12 fixes CVE-2026-109618/109619 (unauthenticated
+# RCE in PHP request handling). Raise it on every PHP security release.
+FROM php:8.5.12-fpm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libpq-dev \

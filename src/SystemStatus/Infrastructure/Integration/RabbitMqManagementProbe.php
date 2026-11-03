@@ -14,6 +14,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * Reads queue depths and subscriptions from the RabbitMQ management API
  * (`RABBITMQ_MANAGEMENT_URL`, credentials in the URL). Short timeout: the status
  * screen must answer even when the broker hangs.
+ *
+ * Queues are listed in the vhost of core's own AMQP transport, so a broker with
+ * a vhost other than `/` (a managed one, as a rule) needs no extra setting.
  */
 final readonly class RabbitMqManagementProbe implements MessageBrokerProbeInterface
 {
@@ -21,6 +24,8 @@ final readonly class RabbitMqManagementProbe implements MessageBrokerProbeInterf
         private HttpClientInterface $client,
         #[Autowire(env: 'RABBITMQ_MANAGEMENT_URL')]
         private string $managementUrl,
+        #[Autowire(env: 'MESSENGER_PLAYBACK_EVENTS_DSN')]
+        private string $transportDsn,
     ) {
     }
 
@@ -33,7 +38,7 @@ final readonly class RabbitMqManagementProbe implements MessageBrokerProbeInterf
         $base = sprintf('%s://%s%s', $parts['scheme'] ?? 'http', $parts['host'], isset($parts['port']) ? ':'.$parts['port'] : '');
 
         try {
-            $response = $this->client->request('GET', $base.'/api/queues/%2F', [
+            $response = $this->client->request('GET', $base.'/api/queues/'.rawurlencode($this->vhost()), [
                 'auth_basic' => [urldecode($parts['user'] ?? 'guest'), urldecode($parts['pass'] ?? 'guest')],
                 'timeout' => 2,
                 'max_duration' => 3,
@@ -52,5 +57,13 @@ final readonly class RabbitMqManagementProbe implements MessageBrokerProbeInterf
             ),
             $queues,
         );
+    }
+
+    /** The first path segment of the DSN, as the AMQP transport reads it; `/` when there is none. */
+    private function vhost(): string
+    {
+        $path = trim((string) parse_url($this->transportDsn, PHP_URL_PATH), '/');
+
+        return '' === $path ? '/' : urldecode(explode('/', $path)[0]);
     }
 }

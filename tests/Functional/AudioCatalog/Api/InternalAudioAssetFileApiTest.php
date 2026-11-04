@@ -5,26 +5,26 @@ declare(strict_types=1);
 namespace App\Tests\Functional\AudioCatalog\Api;
 
 use App\Tests\Support\ActsAsUser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Download contract for aeroflow-agent (task 016): the endpoint is outside /api/v1
- * and needs no user JWT — the agent fetches by asset id only.
+ * Download contract for aeroflow-agent (task 016): the endpoint is outside /api/v1,
+ * the agent fetches by asset id only and signs in with its own token (task 038).
  */
 final class InternalAudioAssetFileApiTest extends WebTestCase
 {
     use ActsAsUser;
 
-    public function testStreamsActiveAssetFileWithoutAuthentication(): void
+    public function testStreamsActiveAssetFileToTheAgent(): void
     {
         $client = static::createClient();
         $assetId = $this->uploadAsset($client);
 
-        // A fresh browser without the Authorization header models the agent.
-        $client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->signInAsAgent($client);
         $client->request('GET', sprintf('/internal/v1/audio-assets/%s/file', $assetId));
 
         self::assertResponseIsSuccessful();
@@ -33,9 +33,40 @@ final class InternalAudioAssetFileApiTest extends WebTestCase
         self::assertStringStartsWith('RIFF', $body);
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function notTheAgent(): iterable
+    {
+        yield 'no token' => [''];
+        yield 'another token' => ['Bearer not-the-agent-token'];
+    }
+
+    #[DataProvider('notTheAgent')]
+    public function testRefusesAnyoneButTheAgent(string $authorization): void
+    {
+        $client = static::createClient();
+        $assetId = $this->uploadAsset($client);
+
+        $client->setServerParameter('HTTP_AUTHORIZATION', $authorization);
+        $client->request('GET', sprintf('/internal/v1/audio-assets/%s/file', $assetId));
+
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testAUserTokenIsNotTheAgentToken(): void
+    {
+        $client = static::createClient();
+        $assetId = $this->uploadAsset($client);
+
+        // uploadAsset() leaves the administrator's JWT on the client.
+        $client->request('GET', sprintf('/internal/v1/audio-assets/%s/file', $assetId));
+
+        self::assertResponseStatusCodeSame(401);
+    }
+
     public function testUnknownAssetGives404(): void
     {
         $client = static::createClient();
+        $this->signInAsAgent($client);
 
         $client->request('GET', sprintf('/internal/v1/audio-assets/%s/file', Uuid::v7()->toRfc4122()));
 
@@ -45,6 +76,7 @@ final class InternalAudioAssetFileApiTest extends WebTestCase
     public function testMalformedIdGives404(): void
     {
         $client = static::createClient();
+        $this->signInAsAgent($client);
 
         $client->request('GET', '/internal/v1/audio-assets/not-a-uuid/file');
 
@@ -76,6 +108,11 @@ final class InternalAudioAssetFileApiTest extends WebTestCase
     private function authenticate(KernelBrowser $client): void
     {
         $this->actAs($client);
+    }
+
+    private function signInAsAgent(KernelBrowser $client): void
+    {
+        $client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.$_SERVER['AGENT_TOKEN']);
     }
 
     /**

@@ -13,6 +13,13 @@ security:
             # Ensure dev tools and static assets are always allowed
             pattern: ^/(_profiler|_wdt|assets|build)/
             security: false
+        # The audio agent on the download contract (task 038): a static token,
+        # not a user's JWT.
+        agent:
+            pattern: ^/internal/
+            stateless: true
+            access_token:
+                token_handler: App\UserAccess\Infrastructure\Security\AgentAccessTokenHandler
         main:
             stateless: true
             provider: app_jwt_provider
@@ -41,10 +48,8 @@ security:
         - { path: ^/api/v1/(admin/gates|admin/check-in-counters|flight-announcement-configs/languages)$, roles: ROLE_DISPATCHER, methods: [GET] }
 
         - { path: ^/api/v1, roles: ROLE_ADMIN }
-        # Service-to-service download for the audio agent (task 016). No
-        # inter-service auth yet — network-level trust of the local installation,
-        # a documented deliberate compromise.
-        - { path: ^/internal/v1, roles: PUBLIC_ACCESS }
+        # Service-to-service download for the audio agent (task 016).
+        - { path: ^/internal/v1, roles: ROLE_AGENT }
 
 when@test:
     security:

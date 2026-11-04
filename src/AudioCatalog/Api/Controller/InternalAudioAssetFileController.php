@@ -18,9 +18,8 @@ use Symfony\Component\Uid\Uuid;
  * goes through AudioAssetStorageInterface, so a future S3 (or other) backend only
  * adds a storage implementation without touching this endpoint or the agent.
  *
- * Service-to-service endpoint outside /api/v1: no user JWT. There is no
- * inter-service authorization yet (documented open question) — the endpoint relies
- * on network-level trust of the local installation, a known deliberate compromise.
+ * Service-to-service endpoint outside /api/v1: it serves the agent, not a user,
+ * so the agent signs in with its own token instead of a user's JWT.
  */
 final readonly class InternalAudioAssetFileController
 {

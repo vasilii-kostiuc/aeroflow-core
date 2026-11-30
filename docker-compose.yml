@@ -36,7 +36,6 @@ services:
       dockerfile: _docker/Dockerfile
     container_name: aeroflow_core_worker
     command: php bin/console messenger:consume playback_events -vv
-    restart: unless-stopped
     volumes:
       - .:/var/www
     environment:
@@ -66,7 +65,6 @@ services:
       dockerfile: _docker/Dockerfile
     container_name: aeroflow_core_outbox_relay
     command: php bin/console app:outbox:relay -v
-    restart: unless-stopped
     volumes:
       - .:/var/www
     environment:
